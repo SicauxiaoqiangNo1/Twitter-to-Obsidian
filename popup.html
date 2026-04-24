@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Save Tweet to Obsidian</title>
+  <style>
+    /* 统一设计令牌 */
+    :root {
+      --h-pad: 16px;     /* 左右内边距 */
+      --v-pad: 8px;      /* 上下内边距 */
+      --gap: 8px;        /* 模块间距 */
+      --font-size: 14px; /* 字体大小 */
+      --accent: #7c3aed;       /* Obsidian 紫 */
+      --accent-hover: #6d28d9;
+      --accent-light: #ede9fe; /* 浅紫 */
+      --accent-bg: #f5f3ff;    /* 最浅紫 */
+    }
+
+    /* 统一字体系统 */
+    body, input, textarea, button, .card, .card-title {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: var(--font-size);
+    }
+
+    /* 统一卡片样式 */
+    .card {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: var(--v-pad) var(--h-pad);
+      box-shadow: 0 1px 3px rgba(0,0,0,.05);
+      box-sizing: border-box;
+      width: 100%;
+    }
+
+    /* 统一标题样式 */
+    .card-title {
+      font-weight: 600;
+      color: #475569;
+      margin-bottom: 6px;
+      display: block;
+      font-size: 12px;
+    }
+
+    /* 统一模块间距 */
+    .block {
+      margin: var(--gap) 0;
+    }
+
+    .block.tight {
+      margin: 3px 0;
+    }
+
+    /* 对齐系统 */
+    .block.align-out {
+      margin-left: calc(var(--h-pad) - var(--h-pad));
+      margin-right: calc(var(--h-pad) - var(--h-pad));
+    }
+
+    /* 输入框组样式 */
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+      margin-bottom: 12px;
+    }
+
+    /* 输入框样式 */
+    input, textarea {
+      padding: var(--v-pad) var(--h-pad);
+      border: 1px solid #cfd9de;
+      border-radius: 6px;
+      font-family: inherit;
+      box-sizing: border-box;
+      width: 100%;
+    }
+
+    input:focus, textarea:focus {
+      border-color: var(--accent) !important;
+      outline: none;
+    }
+
+    #confirmSave:hover {
+      background: var(--accent-hover) !important;
+    }
+
+    body {
+      width: 350px;
+      padding: 0;
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      min-height: 200px;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    .container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 12px 12px 12px;
+    }
+    
+    h3 {
+      margin: 0 0 15px 0;
+      color: var(--accent);
+      text-align: center;
+    }
+    
+    label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #536471;
+    }
+    
+    input, textarea {
+      padding: 8px 10px;
+      border: 1px solid #cfd9de;
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: inherit;
+    }
+    
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    
+    textarea {
+      resize: vertical;
+    }
+    
+    button {
+      padding: 8px;
+      border: none;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    
+    .btn-primary {
+      background-color: var(--accent);
+      color: white;
+    }
+    
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+    }
+    
+    .btn-secondary {
+      background-color: #000;
+      color: white;
+    }
+    
+    .btn-secondary:hover {
+      background-color: #333;
+    }
+    
+    .btn-secondary:disabled {
+      background-color: #cfd9de;
+      cursor: not-allowed;
+    }
+    
+    .btn-tertiary {
+      background-color: transparent;
+      color: var(--accent);
+      border: 1px solid #cfd9de;
+    }
+    
+    .btn-tertiary:hover {
+      background-color: var(--accent-bg);
+    }
+    
+    .help-section {
+      background-color: #f8fafc;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: #64748b;
+      border: 1px solid #e2e8f0;
+    }
+    
+    .help-section a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    
+    .help-section a:hover {
+      text-decoration: underline;
+    }
+    
+    .status {
+      padding: 6px 8px;
+      margin-top: 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      display: none;
+      text-align: center;
+    }
+    
+    .success {
+      background-color: #e8f5e9;
+      color: #1b5e20;
+      border: 1px solid #a5d6a7;
+      display: block;
+    }
+    
+    .error {
+      background-color: #fbe9e7;
+      color: #d50000;
+      border: 1px solid #ffcdd2;
+      display: block;
+    }
+    
+    .config-info {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      padding: 6px 22px;
+      margin: 0;
+      font-size: 11px;
+    }
+    
+    .config-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: opacity 0.2s ease;
+    }
+    
+    .config-status:hover {
+      opacity: 0.8;
+    }
+    
+    .config-info button {
+      padding: 3px 10px;
+      font-size: 10px;
+      background: #ffffff;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      color: #374151;
+      font-weight: 500;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+    
+    .config-info button:hover {
+      background: #f9fafb;
+      border-color: #9ca3af;
+    }
+
+    #mainContent {
+      flex: 1;
+    }
+
+    /* 保存成功状态样式 */
+    .save-success {
+      background-color: #e8f5e9;
+      border: 1px solid #a5d6a7;
+      border-radius: 8px;
+      padding: 12px;
+      margin: 15px 0;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .save-success-status {
+      margin-bottom: 12px;
+      color: #1b5e20;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .save-success .icon {
+      font-size: 16px;
+    }
+
+    .save-success .file-path {
+      font-size: 11px;
+      color: #64748b;
+      margin-top: 6px;
+      word-break: break-all;
+      padding: 4px 8px;
+      background: #f1f5f9;
+      border-radius: 4px;
+    }
+
+    /* 在配置页面隐藏编辑按钮 */
+    #configSection:not([style*="display: none"]) ~ #configStatusSection #editConfigBtn {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    
+    <!-- 配置区域 - 初始显示 -->
+    <div id="configSection">
+      <div class="input-group">
+        <label for="obsidianApiKey" class="card-title">Obsidian API Key</label>
+        <input type="password" id="obsidianApiKey" placeholder="e.g. sk-xxxxxxxxxxx">
+        <small style="color: #64748b; font-size: 11px; margin-top: 4px; line-height: 1.3;">
+          Required. Found in Obsidian -> Local REST API settings.
+        </small>
+      </div>
+
+      <div class="input-group">
+        <label for="vaultPath" class="card-title">Save Folder (relative to vault)</label>
+        <input type="text" id="vaultPath" placeholder="e.g. 00 Inbox/Tweets">
+        <small style="color: #64748b; font-size: 11px; margin-top: 4px; line-height: 1.3;">
+          Where to save markdown files inside your vault.
+        </small>
+      </div>
+      
+      <div class="input-group">
+        <label for="imagePath" class="card-title">Image Folder (relative to vault)</label>
+        <input type="text" id="imagePath" placeholder="e.g. assets/tweets">
+        <small style="color: #64748b; font-size: 11px; margin-top: 4px; line-height: 1.3;">
+          Where to save tweet images inside your vault.
+        </small>
+      </div>
+
+      <!-- Type 输入框 -->
+      <div class="input-group">
+        <label for="typeOptions" class="card-title">Categories (space separated)</label>
+        <input
+            type="text"
+            id="typeOptions"
+            placeholder="Example: 交易 DeFi 新闻 教育"
+        >
+        <small style="color: #64748b; font-size: 11px; margin-top: 4px; line-height: 1.3;">
+            Enter categories separated by spaces. These will appear as tags when saving tweets.
+        </small>
+      </div>
+      
+      <div style="margin-top: 16px;">
+        <button id="saveConfigBtn" class="btn-primary" style="width: 45%; padding: 8px; font-size: 13px; font-weight: 600;">Save Configuration</button>
+      </div>
+      
+      <div class="help-section" style="margin-top: 20px; padding: 12px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;">
+        <p style="margin: 0 0 8px 0; font-weight: 600; color: #374151; font-size: 12px;">💡 How it works</p>
+        <div style="font-size: 11px; color: #64748b; line-height: 1.6;">
+          <p style="margin: 4px 0;">1. Requires <strong>Local REST API</strong> plugin installed in Obsidian.</p>
+          <p style="margin: 4px 0;">2. Files are pushed directly to Obsidian in the background.</p>
+          <p style="margin: 4px 0;">3. No annoying Chrome download prompts.</p>
+          <p style="margin: 4px 0;">4. Original high-res images are saved locally to your vault.</p>
+        </div>
+      </div>
+    </div>
+    
+    <!-- 主功能区域 - 初始隐藏 -->
+    <div id="mainSection" style="display: none; padding-right:20px; padding-left: 20px;">
+      <div id="mainContent">
+        <button id="saveTweetBtn" class="btn-primary" style="width: 100%; padding: 12px; font-size: 14px; font-weight: 600; margin-bottom: 12px;">
+          💾 Save Tweet to Obsidian
+        </button>
+        
+        <!-- 保存成功状态区域 -->
+        <div id="saveSuccess" style="display: none;" class="save-success">
+          <div class="save-success-status">
+            <span class="icon">✅</span>
+            <span class="message">Tweet saved to Obsidian!</span>
+          </div>
+          <div id="savedFilePath" class="file-path"></div>
+        </div>
+        <!-- 状态消息区域 -->
+        <div id="statusMessage" class="status"></div>
+      </div>
+    </div>
+    
+    <!-- 配置状态 -->
+    <div id="configStatusSection" class="block align-out" style="display: none;">
+      <div id="configStatusBar">
+        <div class="config-info">
+          <div class="config-status">
+            <span>✅</span>
+            <span>Configuration Saved</span>
+          </div>
+          <button id="editConfigBtn" class="btn-tertiary">Edit</button>
+        </div>
+      </div>
+    </div>
+    
+    <!-- 底部标题 -->
+    <div id="footerTitle" class="block" style="display: flex; align-items: center; justify-content: center; font-size: 12px; color: #64748b; font-weight: 500;">
+      💎 Tweet to Obsidian
+    </div>
+  </div>
+  
+  <script src="popup.js"></script>
+</body>
+</html>
