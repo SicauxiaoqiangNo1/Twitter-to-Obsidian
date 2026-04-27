@@ -1,16 +1,16 @@
 // content.js - 完整重构版 (支持 Thread 提取)
-console.log('Twitter to Notion content script loaded');
+console.log('Twitter to Obsidian content script loaded');
 
 // 统一的推文数据提取函数
 function extractTweetData(tweetElement = null) {
     try {
         const targetElement = tweetElement || document.querySelector('article[data-testid="tweet"]');
         if (!targetElement) {
-            console.log('No tweet found on current page');
+            debug('No tweet found on current page');
             return null;
         }
 
-        console.log('=== 开始提取推文数据 ===');
+        debug('=== 开始提取推文数据 ===');
 
         // 提取内容和媒体（保持相对位置）
         const contentWithMedia = extractContentWithMedia(targetElement);
@@ -66,7 +66,7 @@ function extractTweetData(tweetElement = null) {
             }
         };
         
-        console.log('=== 最终提取的数据 ===', result);
+        debug('=== 最终提取的数据 ===', result);
         return result;
         
     } catch (error) {
@@ -77,17 +77,17 @@ function extractTweetData(tweetElement = null) {
 
 // 提取内容和媒体（保持相对位置）
 function extractContentWithMedia(tweetElement) {
-    console.log('开始提取内容和媒体');
+    debug('开始提取内容和媒体');
     
     // 查找推文内容容器 - 严格模式
     let contentContainer = tweetElement.querySelector('[data-testid="tweetText"]');
     
     if (!contentContainer) {
-        console.log('严格模式：未找到 [data-testid="tweetText"]，返回空内容。');
+        debug('严格模式：未找到 [data-testid="tweetText"]，返回空内容。');
         return { text: '', blocks: [] };
     }
     
-    console.log('找到的内容容器:', {
+    debug('找到的内容容器:', {
         element: !!contentContainer,
         selector: contentContainer ? contentContainer.tagName + (contentContainer.className ? '.' + contentContainer.className.split(' ')[0] : '') : 'none'
     });
@@ -108,7 +108,7 @@ function extractContentWithMedia(tweetElement) {
                 if (node.nodeType === Node.ELEMENT_NODE) {
                     // 新增：跳过时间戳链接
                     if (node.tagName === 'A' && node.querySelector('time')) {
-                        console.log('发现并拒绝时间戳链接节点:', node);
+                        debug('发现并拒绝时间戳链接节点:', node);
                         return NodeFilter.FILTER_REJECT;
                     }
 
@@ -148,7 +148,7 @@ function extractContentWithMedia(tweetElement) {
                         const isButton = node.tagName === 'BUTTON' || node.closest('button');
                         const hasTranslateIcon = node.querySelector('svg path[d^="M12.745"]');
                         if (isButton || hasTranslateIcon) {
-                            console.log('发现并拒绝翻译相关节点:', node);
+                            debug('发现并拒绝翻译相关节点:', node);
                             return NodeFilter.FILTER_REJECT;
                         }
                     }
@@ -166,7 +166,7 @@ function extractContentWithMedia(tweetElement) {
         if (currentTextBlock.length > 0) {
             const textContent = currentTextBlock.map(item => item.text).join('');
             if (textContent.trim()) {
-                console.log('📦 输出文本块:', {
+                debug('📦 输出文本块:', {
                     content: textContent,
                     items: currentTextBlock.map(item => ({
                         text: item.text,
@@ -218,7 +218,7 @@ function extractContentWithMedia(tweetElement) {
                                        currentNode.closest('article[data-testid="tweet"]') !== contentContainer.closest('article[data-testid="tweet"]'));
                 
                 // 调试信息：显示图片位置检测详情
-                console.log('📍 图片位置检测详情:', {
+                debug('📍 图片位置检测详情:', {
                     src: currentNode.src,
                     isInQuoteTweet: isInQuoteTweet,
                     closestQuote: !!currentNode.closest('[data-testid="quote"]'),
@@ -228,11 +228,11 @@ function extractContentWithMedia(tweetElement) {
                 });
                 
                 if (isInQuoteTweet) {
-                    console.log('❌ 跳过引用推文中的图片:', currentNode.src);
+                    debug('❌ 跳过引用推文中的图片:', currentNode.src);
                     continue;
                 }
                 
-                console.log('发现图片元素:', {
+                debug('发现图片元素:', {
                     src: currentNode.src,
                     dataTestid: currentNode.getAttribute('data-testid'),
                     alt: currentNode.alt,
@@ -243,7 +243,7 @@ function extractContentWithMedia(tweetElement) {
                 // 首先检查是否是emoji图片
                 const isEmojiImage = isEmojiImg(currentNode);
                 if (isEmojiImage) {
-                    console.log('✅ 检测到emoji图片，转换为文本:', currentNode.alt);
+                    debug('✅ 检测到emoji图片，转换为文本:', currentNode.alt);
                     // emoji图片直接作为文本处理，不创建图片块
                     currentTextBlock.push({
                         text: currentNode.alt || '',
@@ -265,7 +265,7 @@ function extractContentWithMedia(tweetElement) {
                 const isInContentArea = contentContainer.contains(currentNode);
                 
                 // 调试信息：显示图片检测详情
-                console.log('🔍 图片检测详情:', {
+                debug('🔍 图片检测详情:', {
                     src: currentNode.src,
                     dataTestid: currentNode.getAttribute('data-testid'),
                     className: currentNode.className,
@@ -279,7 +279,7 @@ function extractContentWithMedia(tweetElement) {
                 
                 // 放宽图片检测条件：只要在内容区域内且是Twitter图片，就认为是推文图片
                 if ((isTweetPhoto || isTwitterImage || hasImageClass) && isInContentArea) {
-                    console.log('✅ 检测到推文图片（位置正确）:', currentNode.src);
+                    debug('✅ 检测到推文图片（位置正确）:', currentNode.src);
                     flushTextBlock();
                     
                     blocks.push({
@@ -288,7 +288,7 @@ function extractContentWithMedia(tweetElement) {
                         // alt: currentNode.alt || '' // !! 已移除 !!
                     });
                 } else {
-                    console.log('❌ 跳过非推文图片（可能是头像）:', {
+                    debug('❌ 跳过非推文图片（可能是头像）:', {
                         src: currentNode.src,
                         reason: !isInContentArea ? '不在内容区域' :
                                !isTwitterImage ? '不是Twitter图片' :
@@ -339,9 +339,9 @@ function extractContentWithMedia(tweetElement) {
     // 备用图片检测：如果TreeWalker没有找到图片，直接在整个推文元素中查找
     const imageBlocksCount = blocks.filter(b => b.type === 'image').length;
     if (imageBlocksCount === 0) {
-        console.log('🔍 TreeWalker未找到图片，启用备用图片检测');
+        debug('🔍 TreeWalker未找到图片，启用备用图片检测');
         const allImages = tweetElement.querySelectorAll('img');
-        console.log('📸 备用检测找到的图片数量:', allImages.length);
+        debug('📸 备用检测找到的图片数量:', allImages.length);
         
         allImages.forEach((img, index) => {
             // 检查图片是否在引用推文中
@@ -350,13 +350,13 @@ function extractContentWithMedia(tweetElement) {
                                    img.closest('article[data-testid="tweet"]') !== tweetElement);
             
             if (isInQuoteTweet) {
-                console.log(`❌ 备用检测跳过引用推文图片 ${index}:`, img.src);
+                debug(`❌ 备用检测跳过引用推文图片 ${index}:`, img.src);
                 return;
             }
             
             // 检查是否是emoji图片
             if (isEmojiImg(img)) {
-                console.log(`✅ 备用检测识别为emoji图片 ${index}:`, img.alt);
+                debug(`✅ 备用检测识别为emoji图片 ${index}:`, img.alt);
                 return;
             }
             
@@ -365,20 +365,20 @@ function extractContentWithMedia(tweetElement) {
                                   !img.src.includes('profile_images');
             
             if (isTwitterImage) {
-                console.log(`✅ 备用检测找到推文图片 ${index}:`, img.src);
+                debug(`✅ 备用检测找到推文图片 ${index}:`, img.src);
                 blocks.push({
                     type: 'image',
                     url: img.src,
                     // alt: img.alt || '' // !! 已移除 !!
                 });
             } else {
-                console.log(`❌ 备用检测跳过非推文图片 ${index}:`, img.src);
+                debug(`❌ 备用检测跳过非推文图片 ${index}:`, img.src);
             }
         });
     }
 
-    console.log('提取的内容块:', blocks);
-    console.log('📊 内容块统计:', {
+    debug('提取的内容块:', blocks);
+    debug('📊 内容块统计:', {
         totalBlocks: blocks.length,
         textBlocks: blocks.filter(b => b.type === 'text').length,
         imageBlocks: blocks.filter(b => b.type === 'image').length,
@@ -411,12 +411,12 @@ function extractQuotedTweetUrl(tweetElement) {
         const statusId = match[1];
         // ✅ 排除当前推文自身的链接
         if (statusId === currentStatusId) {
-          console.log('跳过当前推文自身的链接:', href);
+          debug('跳过当前推文自身的链接:', href);
           continue;
         }
 
         const fullUrl = new URL(href, 'https://twitter.com').href;
-        console.log('提取到引用推文链接：', fullUrl);
+        debug('提取到引用推文链接：', fullUrl);
         return fullUrl;
       }
     }
@@ -479,7 +479,7 @@ function isEmojiImg(imgElement) {
                    isEmojiChar;
     
     if (isEmoji) {
-        console.log('🔍 识别为emoji图片:', {
+        debug('🔍 识别为emoji图片:', {
             src: src.substring(0, 50) + '...',
             alt,
             className: className.substring(0, 30) + '...',
@@ -545,7 +545,7 @@ function isAdTweet(tweetElement) {
     const adSpans = tweetElement.querySelectorAll('span');
     for (const span of adSpans) {
         if (span.textContent.trim() === 'Ad') {
-            console.log('发现广告推文，将跳过:', tweetElement);
+            debug('发现广告推文，将跳过:', tweetElement);
             return true;
         }
     }
@@ -586,7 +586,7 @@ function getTweetContext() {
         }
 
         if (startIndex >= allTweetElements.length) {
-            console.log('页面上只找到了广告推文');
+            debug('页面上只找到了广告推文');
             return null;
         }
 
@@ -657,7 +657,7 @@ function getFullThreadData() {
     for (let i = startIndex; i < allTweetElements.length; i++) {
         const tweetElement = allTweetElements[i];
         if (isAdTweet(tweetElement)) {
-            console.log('在 getFullThreadData 中跳过广告');
+            debug('在 getFullThreadData 中跳过广告');
             continue; // 跳过广告
         }
 
@@ -673,142 +673,6 @@ function getFullThreadData() {
     return threadTweets;
 }
 
-/**
- * 新增：提取与博主的直接对话回复
- * @param {Element[]} threadElements - 推文元素数组
- * @param {string} mainAuthorHandle - 主推文作者的handle
- * @returns {Array} 筛选后的直接回复数组
- */
-function extractDirectRepliesFromThread(threadElements, mainAuthorHandle) {
-    console.log('开始提取与博主的直接对话回复');
-    const replies = [];
-    const normalizedHandle = mainAuthorHandle ? mainAuthorHandle.replace('@', '') : '';
-    
-    console.log('目标博主handle:', normalizedHandle);
-    
-    for (let i = 0; i < threadElements.length; i++) {
-        const tweetElement = threadElements[i];
-        const content = extractReplyContent(tweetElement);
-        const authorHandle = extractAuthorHandle(tweetElement);
-        
-        // 跳过博主自己的回复
-        if (authorHandle === mainAuthorHandle) {
-            continue;
-        }
-        
-        console.log(`检查第${i + 1}条回复:`, {
-            author: authorHandle,
-            content: content.substring(0, 50) + (content.length > 50 ? '...' : ''),
-            contentLength: content.length
-        });
-        
-        // 新逻辑：只检查内容长度是否≥5个字符
-        if (content.length >= 5) {
-            console.log('✅ 识别为有效问答对 (长度符合)');
-            replies.push({
-                question: content,
-                author: authorHandle,
-                timestamp: extractTimestamp(tweetElement),
-                authorName: extractAuthorName(tweetElement)
-            });
-        } else {
-            console.log('❌ 跳过（内容太短）');
-        }
-    }
-    
-    console.log('最终筛选出的问答对数量:', replies.length);
-    return replies;
-}
-
-/**
- * 检查回复是否@了博主
- * @param {string} content - 回复内容
- * @param {string} authorHandle - 博主handle（不含@）
- * @returns {boolean} 是否@了博主
- */
-function isReplyToAuthor(content, authorHandle) {
-    if (!content || !authorHandle) return false;
-    
-    // 检查是否包含@博主
-    const hasAtSymbol = content.includes(`@${authorHandle}`);
-    const hasFullHandle = content.includes(authorHandle);
-    
-    console.log('回复检测结果:', {
-        content: content.substring(0, 30),
-        authorHandle: authorHandle,
-        hasAtSymbol: hasAtSymbol,
-        hasFullHandle: hasFullHandle,
-        isReply: hasAtSymbol || hasFullHandle
-    });
-    
-    return hasAtSymbol || hasFullHandle;
-}
-
-/**
- * 从tweet元素中提取回复内容
- * @param {Element} tweetElement - tweet元素
- * @returns {string} 提取的内容
- */
-function extractReplyContent(tweetElement) {
-    if (!tweetElement) return '';
-    
-    // 查找推文文本内容
-    const textElement = tweetElement.querySelector('[data-testid="tweetText"]');
-    if (textElement) {
-        return textElement.textContent || '';
-    }
-    
-    // 备用方案：查找其他可能的文本容器
-    const contentSelectors = [
-        '[data-testid="tweet"]',
-        'div[lang]',
-        '.tweet-text',
-        '.css-901oao'
-    ];
-    
-    for (const selector of contentSelectors) {
-        const element = tweetElement.querySelector(selector);
-        if (element) {
-            return element.textContent || '';
-        }
-    }
-    
-    return '';
-}
-
-/**
- * 提取作者名称
- * @param {Element} tweetElement - tweet元素
- * @returns {string} 作者名称
- */
-function extractAuthorName(tweetElement) {
-    const authorElement = tweetElement.querySelector('[data-testid="User-Name"]');
-    if (authorElement) {
-        const nameElement = authorElement.querySelector('span');
-        if (nameElement) {
-            return nameElement.textContent || '';
-        }
-    }
-    return '';
-}
-
-/**
- * 提取时间戳
- * @param {Element} tweetElement - tweet元素
- * @returns {string} 格式化的时间戳
- */
-function extractTimestamp(tweetElement) {
-    const timeElement = tweetElement.querySelector('time');
-    if (timeElement) {
-        const datetime = timeElement.getAttribute('datetime');
-        if (datetime) {
-            return new Date(datetime).toLocaleString('zh-CN');
-        }
-    }
-    return new Date().toLocaleString('zh-CN');
-}
-
-
 // ==================== 消息与事件处理 ====================
 
 // 修改：原有的消息监听器，增加 Thread 相关 action
@@ -822,7 +686,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         const threadData = getFullThreadData();
         sendResponse(threadData);
     } else if (request.action === "extractCommentsAndChains") {
-        console.log('收到提取评论和对话链的请求');
+        debug('收到提取评论和对话链的请求');
         const items = extractCommentsAndChains();
         sendResponse(items);
     }
@@ -834,7 +698,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
  * @returns {Array<Object|Array<Object>>} 一个混合数组，包含独立的评论对象和对话链数组
  */
 function extractCommentsAndChains() {
-    console.log('开始提取评论和对话链 (V4 - 用户指定逻辑)');
+    debug('开始提取评论和对话链 (V4 - 用户指定逻辑)');
     const results = [];
     const allTweetElements = Array.from(document.querySelectorAll('article[data-testid="tweet"]'));
 
@@ -871,50 +735,21 @@ function extractCommentsAndChains() {
                 j++;
             }
             
-            console.log(`📦 打包一个对话链，从评论 ${i} 开始，共 ${currentChain.length} 条`);
+            debug(`📦 打包一个对话链，从评论 ${i} 开始，共 ${currentChain.length} 条`);
             results.push(currentChain);
             i = j; // 跳过已处理的链
         } else {
             // 规则 2: 如果当前评论没有分隔符，它是独立的
-            console.log(`📝 添加一个独立评论 (索引 ${i})`);
+            debug(`📝 添加一个独立评论 (索引 ${i})`);
             results.push(currentComment.data);
             i++;
         }
     }
 
-    console.log(`=== 对话链提取完成 === 共找到 ${results.length} 个项目（独立评论或对话链）`);
+    debug(`=== 对话链提取完成 === 共找到 ${results.length} 个项目（独立评论或对话链）`);
     const chainCount = results.filter(item => Array.isArray(item)).length;
     const commentCount = results.filter(item => !Array.isArray(item)).length;
-    console.log(`📊 最终统计: ${chainCount} 个对话链, ${commentCount} 条独立评论`);
+    debug(`📊 最终统计: ${chainCount} 个对话链, ${commentCount} 条独立评论`);
 
     return results;
-}
-
-// 移除 Twitter 界面的保存按钮相关代码
-// 保留 extractTweetData 函数用于 popup 界面的数据提取
-
-// 启动
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => {
-        // 移除 Twitter 界面的保存按钮相关代码
-        // 保留 DOM 监听器用于其他功能
-        const observer = new MutationObserver(() => {
-            // 可以在这里添加其他需要的 DOM 监听功能
-        });
-        
-        observer.observe(document.body, {
-            childList: true,
-            subtree: true
-        });
-    });
-} else {
-    // 可以在这里添加其他需要的 DOM 监听功能
-    const observer = new MutationObserver(() => {
-        // 可以在这里添加其他需要的 DOM 监听功能
-    });
-    
-    observer.observe(document.body, {
-        childList: true,
-        subtree: true
-    });
 }

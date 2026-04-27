@@ -75,6 +75,7 @@
       font-family: inherit;
       box-sizing: border-box;
       width: 100%;
+      resize: vertical;
     }
 
     input:focus, textarea:focus {
@@ -113,23 +114,6 @@
       font-size: 11px;
       font-weight: 600;
       color: #536471;
-    }
-    
-    input, textarea {
-      padding: 8px 10px;
-      border: 1px solid #cfd9de;
-      border-radius: 6px;
-      font-size: 12px;
-      font-family: inherit;
-    }
-    
-    input:focus, textarea:focus {
-      outline: none;
-      border-color: var(--accent);
-    }
-    
-    textarea {
-      resize: vertical;
     }
     
     button {
@@ -301,6 +285,30 @@
     #configSection:not([style*="display: none"]) ~ #configStatusSection #editConfigBtn {
       display: none !important;
     }
+
+    @media (prefers-color-scheme: dark) {
+      :root { --accent-light: #312e81; --accent-bg: #1e1b4b; }
+      body { background: #0f172a; color: #e2e8f0; }
+      .card, .help-section { background: #1e293b; border-color: #334155; }
+      .card-title { color: #94a3b8; }
+      label, small { color: #94a3b8 !important; }
+      h3 { color: #a78bfa; }
+      input, textarea { background: #1e293b; color: #e2e8f0; border-color: #475569; }
+      input:focus, textarea:focus { border-color: var(--accent) !important; }
+      .btn-secondary { background: #334155; }
+      .btn-secondary:hover { background: #475569; }
+      .btn-secondary:disabled { background: #1e293b; color: #64748b; }
+      .btn-tertiary { background: transparent; border-color: #475569; }
+      .btn-tertiary:hover { background: #1e1b4b; }
+      .status.success { background: #064e3b; color: #a7f3d0; border-color: #047857; }
+      .status.error { background: #7f1d1d; color: #fecaca; border-color: #b91c1c; }
+      .save-success { background: #064e3b; border-color: #047857; }
+      .save-success-status { color: #a7f3d0; }
+      .save-success .file-path { background: #1e293b; color: #94a3b8; }
+      .config-info button { background: #334155; color: #e2e8f0; border-color: #475569; }
+      .config-info button:hover { background: #475569; }
+      .dialog-option-box, .selected-tags-box { background: #1e293b !important; }
+    }
   </style>
 </head>
 <body>
@@ -399,6 +407,7 @@
     </div>
   </div>
   
+  <script src="constants.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

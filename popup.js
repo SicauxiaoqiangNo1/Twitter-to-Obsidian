@@ -1,17 +1,23 @@
 // popup.js - Tweet to Obsidian (重构版)
-document.addEventListener('DOMContentLoaded', function() {
-    console.log('Popup loaded');
-    
+function initPopup() {
+    debug('Popup loaded');
+
     loadConfiguration();
-    
+
     document.getElementById("saveConfigBtn").addEventListener("click", saveConfiguration);
     document.getElementById("editConfigBtn").addEventListener("click", editConfiguration);
     document.getElementById("saveTweetBtn").addEventListener("click", saveCurrentTweet);
-});
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initPopup);
+} else {
+    initPopup();
+}
 
 function loadConfiguration() {
     chrome.storage.local.get(["obsidianApiKey", "vaultPath", "imagePath", "typeOptions"], (data) => {
-        console.log('Loaded config from storage:', {
+        debug('Loaded config from storage:', {
             hasApiKey: !!data.obsidianApiKey,
             hasVaultPath: !!data.vaultPath,
             hasImagePath: !!data.imagePath,
@@ -106,7 +112,7 @@ function saveConfiguration() {
     const imagePath = document.getElementById("imagePath").value.trim();
     const typeOptions = document.getElementById("typeOptions").value.trim();
 
-    console.log('Saving configuration:', {
+    debug('Saving configuration:', {
         hasApiKey: !!obsidianApiKey,
         vaultPath: vaultPath || 'empty',
         imagePath: imagePath || 'empty',
@@ -130,7 +136,7 @@ function saveConfiguration() {
         typeOptions: typeOptions
     }, () => {
         chrome.storage.local.get(["obsidianApiKey", "vaultPath", "imagePath", "typeOptions"], (data) => {
-            console.log('Verified storage after save:', data);
+            debug('Verified storage after save:', data);
             
             if (data.obsidianApiKey && data.vaultPath) {
                 showStatus("Configuration saved successfully!", "success");
@@ -175,38 +181,54 @@ function editConfiguration() {
  * 主保存函数
  */
 async function saveCurrentTweet() {
+    const saveBtn = document.getElementById('saveTweetBtn');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving...';
+
+    try {
     const { obsidianApiKey, vaultPath, imagePath, typeOptions } = await chrome.storage.local.get(["obsidianApiKey", "vaultPath", "imagePath", "typeOptions"]);
-    
-    console.log('Current storage for save:', {
+
+    debug('Current storage for save:', {
         hasApiKey: !!obsidianApiKey,
         vaultPath: vaultPath || 'missing',
         imagePath: imagePath || 'missing',
         typeOptions: typeOptions || 'missing'
     });
-    
+
     if (!obsidianApiKey || !vaultPath) {
         showStatus("Please save your configuration first.", "error");
         return;
     }
 
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    console.log('Current tab:', tab);
+    debug('Current tab:', tab);
 
     if (!tab || !tab.id || !tab.url) {
         showStatus("Could not find an active tab.", "error");
         return;
     }
-    
+
     if (!tab.url.includes('twitter.com') && !tab.url.includes('x.com')) {
         showStatus("Please navigate to a Twitter page first.", "error");
         return;
     }
 
     try {
+        const health = await sendChromeMessage('runtime', { action: "checkObsidian", apiKey: obsidianApiKey });
+        if (!health?.reachable) {
+            showStatus("Could not connect to Obsidian. Make sure Obsidian is running with the Local REST API plugin enabled.", "error");
+            return;
+        }
+    } catch (e) {
+        // 后台 Service Worker 可能未就绪，跳过预检继续保存
+        debug('Health check skipped:', e.message);
+    }
+
+    try {
         showStatus("Analyzing tweet context...", "success");
         
-        const context = await sendTabMessage(tab.id, { action: "getTweetContext" });
-        console.log('Tweet context received:', context);
+        const context = await sendChromeMessage('tab', { action: "getTweetContext" }, tab.id);
+        debug('Tweet context received:', context);
         
         if (!context || !context.mainTweetData) {
             showStatus("Could not extract tweet data. Make sure you're on a tweet page.", "error");
@@ -215,39 +237,30 @@ async function saveCurrentTweet() {
 
         const { isThread, threadLength, mainTweetData } = context;
 
-        let selectedTypes = [];
-        let finalTitle = mainTweetData.name;
-        let shouldSaveThread = false;
-        let shouldSaveComments = false;
+        const typeOptionsArray = typeOptions ? typeOptions.split(' ')
+            .map(opt => opt.trim())
+            .filter(opt => opt.length > 0) : [];
 
-        if (typeOptions) {
-            const typeOptionsArray = typeOptions.split(' ')
-                .map(opt => opt.trim())
-                .filter(opt => opt.length > 0);
+        const result = await showSaveDialog(mainTweetData.name, typeOptionsArray, isThread, threadLength);
 
-            if (typeOptionsArray.length > 0) {
-                const result = await showSaveDialog(mainTweetData.name, typeOptionsArray, isThread, threadLength);
-
-                if (result === null) {
-                    showStatus("Save cancelled.", "error");
-                    return;
-                }
-
-                selectedTypes = result.types;
-                finalTitle = result.title;
-                shouldSaveThread = result.saveThread;
-                shouldSaveComments = result.saveComments;
-            }
+        if (result === null) {
+            showStatus("Save cancelled.", "error");
+            return;
         }
 
-        console.log('Save options selected:', { finalTitle, selectedTypes, shouldSaveThread, shouldSaveComments });
+        const selectedTypes = result.types;
+        const finalTitle = result.title;
+        const shouldSaveThread = result.saveThread;
+        const shouldSaveComments = result.saveComments;
+
+        debug('Save options selected:', { finalTitle, selectedTypes, shouldSaveThread, shouldSaveComments });
 
         let action;
         let payload;
 
         if (shouldSaveThread && isThread) {
             showStatus(`Extracting full thread (${threadLength} tweets)...`, "success");
-            const fullThreadData = await sendTabMessage(tab.id, { action: "getFullThreadData" });
+            const fullThreadData = await sendChromeMessage('tab', { action: "getFullThreadData" }, tab.id);
 
             if (!fullThreadData || fullThreadData.length === 0) {
                 showStatus("Failed to extract full thread data.", "error");
@@ -278,25 +291,25 @@ async function saveCurrentTweet() {
         // 评论提取
         if (shouldSaveComments) {
             showStatus("Extracting comments...", "success");
-            let comments = await sendTabMessage(tab.id, { action: "extractCommentsAndChains" });
+            let comments = await sendChromeMessage('tab', { action: "extractCommentsAndChains" }, tab.id);
             
             if (shouldSaveThread && payload.thread && comments) {
                 const threadUrls = new Set(payload.thread.map(t => t.url));
                 const originalCommentCount = comments.length;
                 comments = filterThreadTweetsFromComments(comments, threadUrls);
-                console.log(`去重：从 ${originalCommentCount} 条评论项中移除了与 Thread 重复的内容`);
+                debug(`去重：从 ${originalCommentCount} 条评论项中移除了与 Thread 重复的内容`);
             }
 
             if (comments && comments.length > 0) {
                 payload.comments = comments;
-                console.log(`添加了 ${comments.length} 条评论到保存数据中`);
+                debug(`添加了 ${comments.length} 条评论到保存数据中`);
             }
         }
 
         // 保存
         showStatus("Saving to Obsidian...", "success");
-        const response = await sendRuntimeMessage({ action, ...payload });
-        console.log('Save response:', response);
+        const response = await sendChromeMessage('runtime', { action, ...payload });
+        debug('Save response:', response);
         if (response && response.success) {
             const saveSuccessDiv = document.getElementById('saveSuccess');
             const saveTweetBtn = document.getElementById('saveTweetBtn');
@@ -333,31 +346,25 @@ async function saveCurrentTweet() {
         console.error('Error in popup:', error);
         showStatus("Error: " + error.message, "error");
     }
+    } finally {
+        const btn = document.getElementById('saveTweetBtn');
+        if (btn) { btn.disabled = false; btn.textContent = '\uD83D\uDCBE Save Tweet to Obsidian'; }
+    }
 }
 
-function sendTabMessage(tabId, message) {
+function sendChromeMessage(target, message, tabId) {
     return new Promise((resolve, reject) => {
-        chrome.tabs.sendMessage(tabId, message, (response) => {
-            const lastError = chrome.runtime.lastError;
-            if (lastError) {
-                reject(new Error(lastError.message));
-                return;
+        const callback = (response) => {
+            if (chrome.runtime.lastError) {
+                return reject(new Error(chrome.runtime.lastError.message));
             }
             resolve(response);
-        });
-    });
-}
-
-function sendRuntimeMessage(message) {
-    return new Promise((resolve, reject) => {
-        chrome.runtime.sendMessage(message, (response) => {
-            const lastError = chrome.runtime.lastError;
-            if (lastError) {
-                reject(new Error(lastError.message));
-                return;
-            }
-            resolve(response);
-        });
+        };
+        if (target === 'tab') {
+            chrome.tabs.sendMessage(tabId, message, callback);
+        } else {
+            chrome.runtime.sendMessage(message, callback);
+        }
     });
 }
 
@@ -386,20 +393,24 @@ function showStatus(message, type) {
     if (window._statusHideTimeout) {
         clearTimeout(window._statusHideTimeout);
     }
-    
+
     const existingStatus = document.getElementById('statusMessage');
     if (existingStatus) {
         existingStatus.remove();
     }
-    
+
     const statusDiv = document.createElement('div');
     statusDiv.id = 'statusMessage';
     statusDiv.textContent = message;
     statusDiv.className = `status ${type}`;
     statusDiv.style.display = 'block';
-    
+
     const mainContent = document.getElementById('mainContent');
-    if (mainContent) {
+    const configSection = document.getElementById('configSection');
+    // 配置页面上 mainContent 是隐藏的，需要显示到 configSection 后面
+    if (configSection && configSection.style.display !== 'none') {
+        configSection.parentNode.insertBefore(statusDiv, configSection.nextSibling);
+    } else if (mainContent) {
         mainContent.appendChild(statusDiv);
     } else {
         document.querySelector('.container').appendChild(statusDiv);
@@ -433,10 +444,12 @@ function showSaveDialog(defaultTitle, typeOptions, isThread = false, threadLengt
             }
         };
 
+        function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
         let threadCheckboxHTML = '';
         if (isThread) {
             threadCheckboxHTML = `
-                <div style="margin: 10px 0; padding: 8px; background: #f0f3f4; border-radius: 6px;">
+                <div class="dialog-option-box" style="margin: 10px 0; padding: 8px; background: #f0f3f4; border-radius: 6px;">
                     <label style="display: flex; align-items: center; cursor: pointer; font-size: 13px;">
                         <input type="checkbox" id="saveThreadCheckbox" checked style="width: 16px; height: 16px; margin-right: 8px;">
                         <strong>Save entire thread (${threadLength} tweets)</strong>
@@ -446,7 +459,7 @@ function showSaveDialog(defaultTitle, typeOptions, isThread = false, threadLengt
         }
 
         let commentsCheckboxHTML = `
-            <div style="margin: 10px 0; padding: 8px; background: #f0f3f4; border-radius: 6px;">
+            <div class="dialog-option-box" style="margin: 10px 0; padding: 8px; background: #f0f3f4; border-radius: 6px;">
                 <label style="display: flex; align-items: center; cursor: pointer; font-size: 13px;">
                     <input type="checkbox" id="saveCommentsCheckbox" style="width: 16px; height: 16px; margin-right: 8px;">
                     <strong>Save comments</strong>
@@ -461,7 +474,7 @@ function showSaveDialog(defaultTitle, typeOptions, isThread = false, threadLengt
                   <textarea id="editTitle"
                     style="width: 100%; box-sizing: border-box; min-height: 80px; padding: var(--v-pad) var(--h-pad); border: 1px solid #cfd9de;
                         border-radius: 6px; font-size: 14px; line-height: 1.5; resize: vertical;
-                        background-color: #fff; font-family: inherit; outline: none;">${defaultTitle}</textarea>
+                        background-color: #fff; font-family: inherit; outline: none;">${escHtml(defaultTitle)}</textarea>
                 </div>
 
                 ${threadCheckboxHTML}
@@ -469,14 +482,14 @@ function showSaveDialog(defaultTitle, typeOptions, isThread = false, threadLengt
 
                 <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px; margin-top: 10px;">
                     <div style="flex: 0 0 auto;">
-                        <button id="confirmSave" style="padding: 8px 12px; background: #7c3aed; color: white; 
+                        <button id="confirmSave" style="padding: 8px 12px; background: #7c3aed; color: white;
                                                    border: none; border-radius: 8px; cursor: pointer; font-weight: 600;
                                                    font-size: 13px; transition: all 0.15s; height: 36px; box-shadow: 0 2px 6px rgba(124,58,237,0.12);">
                             保存到 Obsidian
                         </button>
                     </div>
 
-                    <div id="selectedTags" style="flex: 1 1 auto; min-height: 36px; padding: 6px 10px; 
+                    <div id="selectedTags" class="selected-tags-box" style="flex: 1 1 auto; min-height: 36px; padding: 6px 10px;
                          border: 1px solid #eef2ff; border-radius: 10px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; background: linear-gradient(180deg,#ffffff,#fbfdff);">
                         <div style="color: #94a3b8; font-size: 12px;" id="selectedTagsPlaceholder">尚未选择标签</div>
                     </div>
@@ -487,11 +500,11 @@ function showSaveDialog(defaultTitle, typeOptions, isThread = false, threadLengt
                   <div id="tagOptions" class="card tight" style="max-height: 200px; overflow-y: auto;">
                     <div id="typeCheckboxes" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;">
                         ${typeOptions.map((opt, index) => `
-                            <label style="display: flex; align-items: center; cursor: pointer; padding: 2px 4px; 
+                            <label style="display: flex; align-items: center; cursor: pointer; padding: 2px 4px;
                                        font-size: 12px; white-space: nowrap; overflow: hidden;">
-                                <input type="checkbox" value="${opt}" id="type${index}" 
+                                <input type="checkbox" value="${escHtml(opt)}" id="type${index}"
                                        style="margin-right: 6px; width: 14px; height: 14px;">
-                                <span style="overflow: hidden; text-overflow: ellipsis;">${opt}</span>
+                                <span style="overflow: hidden; text-overflow: ellipsis;">${escHtml(opt)}</span>
                             </label>
                         `).join('')}
                     </div>
@@ -499,7 +512,7 @@ function showSaveDialog(defaultTitle, typeOptions, isThread = false, threadLengt
                 </div>
             </div>
         `;
-        
+
         const mainContent = document.getElementById('mainContent');
         if (mainContent) {
             mainContent.appendChild(selectionDiv);
@@ -511,7 +524,7 @@ function showSaveDialog(defaultTitle, typeOptions, isThread = false, threadLengt
                 document.querySelector('.container').appendChild(selectionDiv);
             }
         }
-        
+
         // 标签选择功能
         const selectedTags = selectionDiv.querySelector('#selectedTags');
         const selectedTagsPlaceholder = selectionDiv.querySelector('#selectedTagsPlaceholder');
@@ -528,9 +541,10 @@ function showSaveDialog(defaultTitle, typeOptions, isThread = false, threadLengt
                     pill.className = 'selected-pill';
                     pill.style.cssText = 'display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; ' +
                                       'background: #ede9fe; color: #7c3aed; border-radius: 999px; font-size: 12px;';
-                    pill.innerHTML = `
-                        <span style="max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${cb.value}</span>
-                    `;
+                    const pillSpan = document.createElement('span');
+                    pillSpan.style.cssText = 'max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+                    pillSpan.textContent = cb.value;
+                    pill.appendChild(pillSpan);
                     selectedTags.insertBefore(pill, selectedTagsPlaceholder);
                 });
             } else {
@@ -548,12 +562,12 @@ function showSaveDialog(defaultTitle, typeOptions, isThread = false, threadLengt
             const selectedTypes = Array.from(selectionDiv.querySelectorAll('#typeCheckboxes input[type="checkbox"]:checked'))
                 .map(checkbox => checkbox.value);
             const editedTitle = document.getElementById('editTitle').value.trim();
-            
+
             const saveThread = document.getElementById('saveThreadCheckbox')?.checked || false;
             const saveComments = document.getElementById('saveCommentsCheckbox')?.checked || false;
-            
+
             selectionDiv.remove();
-            
+
             resolve({
                 title: editedTitle || defaultTitle,
                 types: selectedTypes,
@@ -586,10 +600,10 @@ function showSaveDialog(defaultTitle, typeOptions, isThread = false, threadLengt
                 titleTextarea.style.height = 'auto';
                 titleTextarea.style.height = Math.min(titleTextarea.scrollHeight, 120) + 'px';
             };
-            
+
             titleTextarea.addEventListener('input', adjustHeight);
             setTimeout(adjustHeight, 0);
-            
+
             titleTextarea.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter' && e.ctrlKey) {
                     document.getElementById('confirmSave').click();
