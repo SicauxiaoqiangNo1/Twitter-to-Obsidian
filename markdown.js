@@ -160,7 +160,15 @@ function buildTweetMarkdown(tweet, tweetIndex = 0, imageMap = {}) {
       } else if (block.type === 'image') {
         const localPath = imageMap[block.url];
         if (localPath) {
-          markdown += `![](${localPath})\n\n`;
+          // 判断是否为 fallback（Twitter 原始 URL）
+          const isFallback = localPath === block.url;
+          if (isFallback) {
+            // Fallback 图片：使用 Twitter 原始 URL，添加提示标记
+            markdown += `![](${localPath})\n`;
+            markdown += `*⚠️ 图片上传失败，使用 Twitter 原始链接*\n\n`;
+          } else {
+            markdown += `![](${localPath})\n\n`;
+          }
         } else {
           markdown += `![](${block.url})\n\n`;
         }

@@ -1,4 +1,4 @@
-// popup.js - Tweet to Obsidian (重构版)
+// popup.js - Tweet to Obsidian (重构版 + PicGo 支持)
 function initPopup() {
     debug('Popup loaded');
 
@@ -7,6 +7,20 @@ function initPopup() {
     document.getElementById("saveConfigBtn").addEventListener("click", saveConfiguration);
     document.getElementById("editConfigBtn").addEventListener("click", editConfiguration);
     document.getElementById("saveTweetBtn").addEventListener("click", saveCurrentTweet);
+    document.getElementById("reuploadBtn").addEventListener("click", reuploadFailedImages);
+    document.getElementById("scanVaultBtn").addEventListener("click", scanVaultForLegacyImages);
+
+    // PicGo toggle
+    var picGoCheckbox = document.getElementById("picGoEnabled");
+    if (picGoCheckbox) {
+        picGoCheckbox.addEventListener("change", togglePicGoSettings);
+    }
+
+    // Test PicGo button
+    var testPicGoBtn = document.getElementById("testPicGoBtn");
+    if (testPicGoBtn) {
+        testPicGoBtn.addEventListener("click", testPicGoConnection);
+    }
 }
 
 if (document.readyState === 'loading') {
@@ -16,12 +30,14 @@ if (document.readyState === 'loading') {
 }
 
 function loadConfiguration() {
-    chrome.storage.local.get(["obsidianApiKey", "vaultPath", "imagePath", "typeOptions"], (data) => {
+    chrome.storage.local.get(["obsidianApiKey", "vaultPath", "imagePath", "typeOptions", "picGoEnabled", "picGoUrl"], (data) => {
         debug('Loaded config from storage:', {
             hasApiKey: !!data.obsidianApiKey,
             hasVaultPath: !!data.vaultPath,
             hasImagePath: !!data.imagePath,
             hasTypeOptions: !!data.typeOptions,
+            picGoEnabled: !!data.picGoEnabled,
+            picGoUrl: data.picGoUrl || 'default'
         });
 
         const saveTweetBtn = document.getElementById('saveTweetBtn');
@@ -42,15 +58,44 @@ function loadConfiguration() {
             document.getElementById("typeOptions").value = data.typeOptions;
         }
 
+        // PicGo config
+        if (data.picGoEnabled) {
+            document.getElementById("picGoEnabled").checked = true;
+        }
+        if (data.picGoUrl) {
+            document.getElementById("picGoUrl").value = data.picGoUrl;
+        }
+
+        // 初始化 PicGo UI 状态
+        togglePicGoSettings();
+
         // 更新按钮状态
         updateUIState(data.vaultPath);
-        
+
         // 如果配置存在，验证并显示状态
         if (data.vaultPath) {
             updateConfigStatusDisplay(data.vaultPath, true);
         }
-        
+
+        // 检查是否有待重新上传的失败图片
+        updateReuploadBadge();
+
     });
+}
+
+function togglePicGoSettings() {
+    var enabled = document.getElementById("picGoEnabled").checked;
+    var settingsDiv = document.getElementById("picGoSettings");
+    var imagePathGroup = document.getElementById("imagePathGroup");
+
+    if (settingsDiv) {
+        settingsDiv.style.display = enabled ? 'block' : 'none';
+    }
+    if (imagePathGroup) {
+        // PicGo 启用时淡化 imagePath 设置
+        imagePathGroup.style.opacity = enabled ? '0.45' : '1';
+        imagePathGroup.style.transition = 'opacity 0.2s';
+    }
 }
 
 function updateUIState(vaultPath) {
@@ -65,7 +110,7 @@ function updateUIState(vaultPath) {
             configSection.style.display = 'none';
             mainSection.style.display = 'block';
             container.classList.remove('config-mode');
-            
+
             const saveSuccessDiv = document.getElementById('saveSuccess');
             if (saveSuccessDiv && saveSuccessDiv.style.display === 'block') {
                 configStatusSection.style.display = 'none';
@@ -91,10 +136,10 @@ function updateUIState(vaultPath) {
 function updateConfigStatusDisplay(vaultPath, isValid = true) {
     const configStatusElement = document.querySelector('.config-status');
     if (!configStatusElement) return;
-    
+
     const iconElement = configStatusElement.querySelector('span:first-child');
     const textElement = configStatusElement.querySelector('span:last-child');
-    
+
     if (vaultPath && isValid) {
         iconElement.textContent = '✅';
         textElement.textContent = 'Configuration Saved';
@@ -111,12 +156,16 @@ function saveConfiguration() {
     const vaultPath = document.getElementById("vaultPath").value.trim();
     const imagePath = document.getElementById("imagePath").value.trim();
     const typeOptions = document.getElementById("typeOptions").value.trim();
+    const picGoEnabled = document.getElementById("picGoEnabled").checked;
+    const picGoUrl = document.getElementById("picGoUrl").value.trim() || 'http://127.0.0.1:36677';
 
     debug('Saving configuration:', {
         hasApiKey: !!obsidianApiKey,
         vaultPath: vaultPath || 'empty',
         imagePath: imagePath || 'empty',
-        typeOptions: typeOptions || 'empty'
+        typeOptions: typeOptions || 'empty',
+        picGoEnabled: picGoEnabled,
+        picGoUrl: picGoUrl
     });
 
     if (!obsidianApiKey) {
@@ -129,15 +178,17 @@ function saveConfiguration() {
         return;
     }
 
-    chrome.storage.local.set({ 
+    chrome.storage.local.set({
         obsidianApiKey: obsidianApiKey,
         vaultPath: vaultPath,
         imagePath: imagePath,
-        typeOptions: typeOptions
+        typeOptions: typeOptions,
+        picGoEnabled: picGoEnabled,
+        picGoUrl: picGoUrl
     }, () => {
-        chrome.storage.local.get(["obsidianApiKey", "vaultPath", "imagePath", "typeOptions"], (data) => {
+        chrome.storage.local.get(["obsidianApiKey", "vaultPath", "imagePath", "typeOptions", "picGoEnabled", "picGoUrl"], (data) => {
             debug('Verified storage after save:', data);
-            
+
             if (data.obsidianApiKey && data.vaultPath) {
                 showStatus("Configuration saved successfully!", "success");
                 updateUIState(data.vaultPath);
@@ -154,7 +205,7 @@ function editConfiguration() {
     const configStatusSection = document.getElementById("configStatusSection");
     const configStatusBar = document.getElementById("configStatusBar");
     const container = document.querySelector('.container');
-    
+
     if (configSection && mainSection && configStatusSection && configStatusBar && container) {
         const existingDialog = document.getElementById('saveDialog');
         const saveSuccessDiv = document.getElementById('saveSuccess');
@@ -174,6 +225,202 @@ function editConfiguration() {
         configStatusSection.style.display = 'none';
         configStatusBar.style.display = 'none';
         container.classList.add('config-mode');
+
+        // 刷新 PicGo 设置面板
+        togglePicGoSettings();
+    }
+}
+
+/**
+ * 测试 PicGo 连接
+ */
+async function testPicGoConnection() {
+    var testBtn = document.getElementById("testPicGoBtn");
+    var statusSpan = document.getElementById("picGoStatus");
+    var picGoUrl = document.getElementById("picGoUrl").value.trim() || 'http://127.0.0.1:36677';
+
+    testBtn.disabled = true;
+    testBtn.textContent = 'Testing...';
+    if (statusSpan) {
+        statusSpan.textContent = '';
+        statusSpan.style.color = '';
+    }
+
+    try {
+        var response = await sendChromeMessage('runtime', {
+            action: "checkPicGo",
+            picGoUrl: picGoUrl
+        });
+
+        if (response && response.reachable) {
+            if (statusSpan) {
+                statusSpan.textContent = '✅ PicGo connected';
+                statusSpan.style.color = '#059669';
+            }
+        } else {
+            if (statusSpan) {
+                statusSpan.textContent = '❌ PicGo not reachable';
+                statusSpan.style.color = '#dc2626';
+            }
+        }
+    } catch (e) {
+        if (statusSpan) {
+            statusSpan.textContent = '❌ ' + e.message;
+            statusSpan.style.color = '#dc2626';
+        }
+    } finally {
+        testBtn.disabled = false;
+        testBtn.textContent = 'Test PicGo';
+    }
+}
+
+/**
+ * 获取 PicGo 配置
+ */
+async function getPicGoConfig() {
+    var data = await chrome.storage.local.get(["picGoEnabled", "picGoUrl"]);
+    if (data.picGoEnabled) {
+        return {
+            enabled: true,
+            url: data.picGoUrl || 'http://127.0.0.1:36677'
+        };
+    }
+    return { enabled: false, url: null };
+}
+
+/**
+ * 查询并显示待重新上传的失败图片数量
+ */
+async function updateReuploadBadge() {
+    var reuploadSection = document.getElementById('reuploadSection');
+    var reuploadCount = document.getElementById('reuploadCount');
+    var scanVaultBtn = document.getElementById('scanVaultBtn');
+    if (!reuploadSection || !reuploadCount) return;
+
+    try {
+        var result = await sendChromeMessage('runtime', { action: "getFailedImageCount" });
+        var picGoConfig = await getPicGoConfig();
+
+        if (result && result.success && result.count && result.count.files > 0) {
+            // 有失败记录 → 显示 Re-upload 按钮
+            reuploadSection.style.display = 'block';
+            reuploadCount.textContent = result.count.images + ' images in ' + result.count.files + ' files';
+            if (scanVaultBtn) scanVaultBtn.style.display = 'none';
+        } else if (picGoConfig.enabled) {
+            // 无记录但 PicGo 已通 → 自动扫描历史遗留
+            reuploadSection.style.display = 'block';
+            reuploadCount.textContent = 'scanning...';
+            if (scanVaultBtn) scanVaultBtn.style.display = 'none';
+
+            // 静默扫描，不显示状态消息
+            try {
+                var scanResult = await sendChromeMessage('runtime', {
+                    action: "scanVaultForFailedImages",
+                    apiKey: (await chrome.storage.local.get(["obsidianApiKey"])).obsidianApiKey,
+                    savePath: (await chrome.storage.local.get(["vaultPath"])).vaultPath
+                });
+
+                if (scanResult && scanResult.success && scanResult.data.found > 0) {
+                    // 扫到了 → 刷新显示 Re-upload 按钮
+                    var updated = await sendChromeMessage('runtime', { action: "getFailedImageCount" });
+                    reuploadCount.textContent = updated.count.images + ' images in ' + updated.count.files + ' files';
+                } else {
+                    // 没扫到 → 隐藏整个区域
+                    reuploadSection.style.display = 'none';
+                }
+            } catch (e) {
+                // 扫描失败 → 显示手动按钮作为 fallback
+                debug('Auto-scan failed:', e);
+                reuploadCount.textContent = '0 images';
+                if (scanVaultBtn) scanVaultBtn.style.display = 'block';
+            }
+        } else {
+            reuploadSection.style.display = 'none';
+        }
+    } catch (e) {
+        debug('Failed to check re-upload count:', e);
+        reuploadSection.style.display = 'none';
+    }
+}
+
+/**
+ * 重新上传所有失败的图片
+ */
+async function reuploadFailedImages() {
+    var reuploadBtn = document.getElementById('reuploadBtn');
+    reuploadBtn.disabled = true;
+    reuploadBtn.textContent = '🔄 Re-uploading...';
+
+    try {
+        var storage = await chrome.storage.local.get(["obsidianApiKey", "vaultPath"]);
+        var picGoConfig = await getPicGoConfig();
+
+        if (!picGoConfig.enabled) {
+            showStatus("PicGo is not enabled. Please enable it in settings first.", "error");
+            return;
+        }
+
+        showStatus("Re-uploading failed images via PicGo...", "success");
+
+        var response = await sendChromeMessage('runtime', {
+            action: "reuploadFailedImages",
+            apiKey: storage.obsidianApiKey,
+            savePath: storage.vaultPath,
+            picGoConfig: picGoConfig
+        });
+
+        if (response && response.success) {
+            showStatus(response.data.message, "success");
+            await updateReuploadBadge(); // 刷新badge
+        } else {
+            showStatus("❌ Re-upload failed: " + (response?.error || 'Unknown error'), "error");
+        }
+    } catch (error) {
+        console.error('Re-upload error:', error);
+        showStatus("Error: " + error.message, "error");
+    } finally {
+        reuploadBtn.disabled = false;
+        reuploadBtn.textContent = '🔄 Re-upload failed images';
+        await updateReuploadBadge();
+    }
+}
+
+/**
+ * 扫描 vault 找历史遗留的失败图片（PicGo 连通前保存的笔记）
+ */
+async function scanVaultForLegacyImages() {
+    var scanBtn = document.getElementById('scanVaultBtn');
+    scanBtn.disabled = true;
+    scanBtn.textContent = '🔍 Scanning...';
+
+    try {
+        var storage = await chrome.storage.local.get(["obsidianApiKey", "vaultPath"]);
+
+        if (!storage.obsidianApiKey || !storage.vaultPath) {
+            showStatus("Please configure Obsidian API Key and save path first.", "error");
+            return;
+        }
+
+        showStatus("Scanning vault for legacy failed images...", "success");
+
+        var response = await sendChromeMessage('runtime', {
+            action: "scanVaultForFailedImages",
+            apiKey: storage.obsidianApiKey,
+            savePath: storage.vaultPath
+        });
+
+        if (response && response.success) {
+            showStatus(response.data.message, "success");
+            await updateReuploadBadge();
+        } else {
+            showStatus("❌ Scan failed: " + (response?.error || 'Unknown error'), "error");
+        }
+    } catch (error) {
+        console.error('Scan error:', error);
+        showStatus("Error: " + error.message, "error");
+    } finally {
+        scanBtn.disabled = false;
+        scanBtn.textContent = '🔍 Scan vault for legacy failed images';
     }
 }
 
@@ -188,11 +435,14 @@ async function saveCurrentTweet() {
     try {
     const { obsidianApiKey, vaultPath, imagePath, typeOptions } = await chrome.storage.local.get(["obsidianApiKey", "vaultPath", "imagePath", "typeOptions"]);
 
+    var picGoConfig = await getPicGoConfig();
+
     debug('Current storage for save:', {
         hasApiKey: !!obsidianApiKey,
         vaultPath: vaultPath || 'missing',
         imagePath: imagePath || 'missing',
-        typeOptions: typeOptions || 'missing'
+        typeOptions: typeOptions || 'missing',
+        picGo: picGoConfig.enabled ? ('enabled @ ' + picGoConfig.url) : 'disabled'
     });
 
     if (!obsidianApiKey || !vaultPath) {
@@ -226,10 +476,10 @@ async function saveCurrentTweet() {
 
     try {
         showStatus("Analyzing tweet context...", "success");
-        
+
         const context = await sendChromeMessage('tab', { action: "getTweetContext" }, tab.id);
         debug('Tweet context received:', context);
-        
+
         if (!context || !context.mainTweetData) {
             showStatus("Could not extract tweet data. Make sure you're on a tweet page.", "error");
             return;
@@ -241,7 +491,7 @@ async function saveCurrentTweet() {
             .map(opt => opt.trim())
             .filter(opt => opt.length > 0) : [];
 
-        const result = await showSaveDialog(mainTweetData.name, typeOptionsArray, isThread, threadLength);
+        const result = await showSaveDialog(mainTweetData.name, typeOptionsArray, isThread, threadLength, picGoConfig.enabled);
 
         if (result === null) {
             showStatus("Save cancelled.", "error");
@@ -274,7 +524,8 @@ async function saveCurrentTweet() {
                 types: selectedTypes,
                 apiKey: obsidianApiKey,
                 savePath: vaultPath,
-                imagePath: imagePath
+                imagePath: imagePath,
+                picGoConfig: picGoConfig
             };
         } else {
             action = "saveToObsidian";
@@ -284,7 +535,8 @@ async function saveCurrentTweet() {
                 tweet: mainTweetData,
                 apiKey: obsidianApiKey,
                 savePath: vaultPath,
-                imagePath: imagePath
+                imagePath: imagePath,
+                picGoConfig: picGoConfig
             };
         }
 
@@ -292,7 +544,7 @@ async function saveCurrentTweet() {
         if (shouldSaveComments) {
             showStatus("Extracting comments...", "success");
             let comments = await sendChromeMessage('tab', { action: "extractCommentsAndChains" }, tab.id);
-            
+
             if (shouldSaveThread && payload.thread && comments) {
                 const threadUrls = new Set(payload.thread.map(t => t.url));
                 const originalCommentCount = comments.length;
@@ -307,7 +559,11 @@ async function saveCurrentTweet() {
         }
 
         // 保存
-        showStatus("Saving to Obsidian...", "success");
+        var statusMsg = picGoConfig.enabled
+            ? "Uploading images to PicGo & saving to Obsidian..."
+            : "Saving to Obsidian...";
+        showStatus(statusMsg, "success");
+
         const response = await sendChromeMessage('runtime', { action, ...payload });
         debug('Save response:', response);
         if (response && response.success) {
@@ -316,28 +572,36 @@ async function saveCurrentTweet() {
             const statusMessageDiv = document.getElementById('statusMessage');
             const configStatusSection = document.getElementById('configStatusSection');
             const mainSection = document.getElementById('mainSection');
-            
+
             if (saveSuccessDiv && mainSection) {
                 if (saveTweetBtn) {
                     saveTweetBtn.style.display = 'none';
                 }
                 mainSection.style.display = 'block';
-                
+
                 if (statusMessageDiv) {
                     statusMessageDiv.remove();
                 }
-                
+
                 saveSuccessDiv.style.display = 'block';
-                
+
                 const filePathDiv = document.getElementById('savedFilePath');
                 if (filePathDiv && response.data?.filePath) {
-                    filePathDiv.textContent = `📁 ${response.data.filePath}`;
+                    var pathText = '📁 ' + response.data.filePath;
+                    if (picGoConfig.enabled) {
+                        pathText += '\n🖼️ Images hosted via PicGo (jsDelivr CDN)';
+                    }
+                    filePathDiv.textContent = pathText;
                 }
-                
+
                 if (configStatusSection) {
                     configStatusSection.style.display = 'none';
                 }
             }
+
+            // 刷新失败图片 badge
+            updateReuploadBadge();
+
         } else {
             showStatus("❌ Failed to save: " + (response?.error || 'Unknown error'), "error");
         }
@@ -348,7 +612,7 @@ async function saveCurrentTweet() {
     }
     } finally {
         const btn = document.getElementById('saveTweetBtn');
-        if (btn) { btn.disabled = false; btn.textContent = '\uD83D\uDCBE Save Tweet to Obsidian'; }
+        if (btn) { btn.disabled = false; btn.textContent = '💾 Save Tweet to Obsidian'; }
     }
 }
 
@@ -407,7 +671,6 @@ function showStatus(message, type) {
 
     const mainContent = document.getElementById('mainContent');
     const configSection = document.getElementById('configSection');
-    // 配置页面上 mainContent 是隐藏的，需要显示到 configSection 后面
     if (configSection && configSection.style.display !== 'none') {
         configSection.parentNode.insertBefore(statusDiv, configSection.nextSibling);
     } else if (mainContent) {
@@ -415,7 +678,7 @@ function showStatus(message, type) {
     } else {
         document.querySelector('.container').appendChild(statusDiv);
     }
-    
+
     if (message.includes("saved to Obsidian")) {
         window._statusHideTimeout = setTimeout(() => {
             statusDiv.remove();
@@ -430,7 +693,7 @@ function showStatus(message, type) {
 /**
  * 保存对话框
  */
-function showSaveDialog(defaultTitle, typeOptions, isThread = false, threadLength = 1) {
+function showSaveDialog(defaultTitle, typeOptions, isThread = false, threadLength = 1, picGoEnabled = false) {
     return new Promise((resolve) => {
         const selectionDiv = document.createElement('div');
         selectionDiv.id = 'saveDialog';
@@ -467,6 +730,12 @@ function showSaveDialog(defaultTitle, typeOptions, isThread = false, threadLengt
             </div>
         `;
 
+        // PicGo 状态提示
+        var picGoNote = '';
+        if (picGoEnabled) {
+            picGoNote = '<div style="font-size: 10px; color: #7c3aed; margin: 4px 0 0 0; text-align: center;">🖼️ Images will be uploaded to GitHub via PicGo (jsDelivr CDN)</div>';
+        }
+
         selectionDiv.innerHTML = `
             <div style="margin: 8px 0px; padding: 0px 20px; background: #f8fafc; border-radius: 8px;">
                 <div class="block align-out">
@@ -479,6 +748,7 @@ function showSaveDialog(defaultTitle, typeOptions, isThread = false, threadLengt
 
                 ${threadCheckboxHTML}
                 ${commentsCheckboxHTML}
+                ${picGoNote}
 
                 <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px; margin-top: 10px;">
                     <div style="flex: 0 0 auto;">

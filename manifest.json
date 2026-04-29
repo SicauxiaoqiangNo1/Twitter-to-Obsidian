@@ -16,7 +16,9 @@
     "https://pbs.twimg.com/*",
     "https://video.twimg.com/*",
     "http://127.0.0.1:27123/*",
-    "http://localhost:27123/*"
+    "http://localhost:27123/*",
+    "http://127.0.0.1:36677/*",
+    "http://localhost:36677/*"
   ],
   
   "background": {
