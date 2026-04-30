@@ -1,6 +1,6 @@
 {
   "name": "twitter-to-obsidian",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Chrome extension to save tweets to Obsidian as Markdown",
   "scripts": {
     "test": "node --test test/markdown.test.js"
