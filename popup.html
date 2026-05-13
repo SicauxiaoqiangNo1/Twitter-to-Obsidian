@@ -5,478 +5,303 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Save Tweet to Obsidian</title>
   <style>
-    /* 统一设计令牌 */
     :root {
-      --h-pad: 16px;     /* 左右内边距 */
-      --v-pad: 8px;      /* 上下内边距 */
-      --gap: 8px;        /* 模块间距 */
-      --font-size: 14px; /* 字体大小 */
-      --accent: #7c3aed;       /* Obsidian 紫 */
-      --accent-hover: #6d28d9;
-      --accent-light: #ede9fe; /* 浅紫 */
-      --accent-bg: #f5f3ff;    /* 最浅紫 */
-    }
-
-    /* 统一字体系统 */
-    body, input, textarea, button, .card, .card-title {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      font-size: var(--font-size);
-    }
-
-    /* 统一卡片样式 */
-    .card {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: var(--v-pad) var(--h-pad);
-      box-shadow: 0 1px 3px rgba(0,0,0,.05);
-      box-sizing: border-box;
-      width: 100%;
-    }
-
-    /* 统一标题样式 */
-    .card-title {
-      font-weight: 600;
-      color: #475569;
-      margin-bottom: 6px;
-      display: block;
-      font-size: 12px;
-    }
-
-    /* 统一模块间距 */
-    .block {
-      margin: var(--gap) 0;
-    }
-
-    .block.tight {
-      margin: 3px 0;
-    }
-
-    /* 对齐系统 */
-    .block.align-out {
-      margin-left: calc(var(--h-pad) - var(--h-pad));
-      margin-right: calc(var(--h-pad) - var(--h-pad));
-    }
-
-    /* 输入框组样式 */
-    .input-group {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      width: 100%;
-      margin-bottom: 12px;
-    }
-
-    /* 输入框样式 */
-    input, textarea {
-      padding: var(--v-pad) var(--h-pad);
-      border: 1px solid #cfd9de;
-      border-radius: 6px;
-      font-family: inherit;
-      box-sizing: border-box;
-      width: 100%;
-      resize: vertical;
-    }
-
-    input:focus, textarea:focus {
-      border-color: var(--accent) !important;
-      outline: none;
-    }
-
-    #confirmSave:hover {
-      background: var(--accent-hover) !important;
-    }
-
-    body {
-      width: 350px;
-      padding: 0;
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      min-height: 200px;
-      display: flex;
-      flex-direction: column;
-    }
-    
-    .container {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      padding: 12px 12px 12px 12px;
-    }
-    
-    h3 {
-      margin: 0 0 15px 0;
-      color: var(--accent);
-      text-align: center;
-    }
-    
-    label {
-      font-size: 11px;
-      font-weight: 600;
-      color: #536471;
-    }
-    
-    button {
-      padding: 8px;
-      border: none;
-      border-radius: 6px;
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-    
-    .btn-primary {
-      background-color: var(--accent);
-      color: white;
-    }
-    
-    .btn-primary:hover {
-      background-color: var(--accent-hover);
-    }
-    
-    .btn-secondary {
-      background-color: #000;
-      color: white;
-    }
-    
-    .btn-secondary:hover {
-      background-color: #333;
-    }
-    
-    .btn-secondary:disabled {
-      background-color: #cfd9de;
-      cursor: not-allowed;
-    }
-    
-    .btn-tertiary {
-      background-color: transparent;
-      color: var(--accent);
-      border: 1px solid #cfd9de;
-    }
-    
-    .btn-tertiary:hover {
-      background-color: var(--accent-bg);
-    }
-    
-    .help-section {
-      background-color: #f8fafc;
-      padding: 12px;
-      border-radius: 8px;
-      font-size: 12px;
-      color: #64748b;
-      border: 1px solid #e2e8f0;
-    }
-    
-    .help-section a {
-      color: var(--accent);
-      text-decoration: none;
-    }
-    
-    .help-section a:hover {
-      text-decoration: underline;
-    }
-    
-    .status {
-      padding: 6px 8px;
-      margin-top: 8px;
-      border-radius: 4px;
-      font-size: 11px;
-      display: none;
-      text-align: center;
-    }
-    
-    .success {
-      background-color: #e8f5e9;
-      color: #1b5e20;
-      border: 1px solid #a5d6a7;
-      display: block;
-    }
-    
-    .error {
-      background-color: #fbe9e7;
-      color: #d50000;
-      border: 1px solid #ffcdd2;
-      display: block;
-    }
-    
-    .config-info {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      width: 100%;
-      padding: 6px 22px;
-      margin: 0;
-      font-size: 11px;
-    }
-    
-    .config-status {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: opacity 0.2s ease;
-    }
-    
-    .config-status:hover {
-      opacity: 0.8;
-    }
-    
-    .config-info button {
-      padding: 3px 10px;
-      font-size: 10px;
-      background: #ffffff;
-      border: 1px solid #d1d5db;
-      border-radius: 6px;
-      color: #374151;
-      font-weight: 500;
-      transition: all 0.2s ease;
-      white-space: nowrap;
-    }
-    
-    .config-info button:hover {
-      background: #f9fafb;
-      border-color: #9ca3af;
-    }
-
-    #mainContent {
-      flex: 1;
-    }
-
-    /* 保存成功状态样式 */
-    .save-success {
-      background-color: #e8f5e9;
-      border: 1px solid #a5d6a7;
-      border-radius: 8px;
-      padding: 12px;
-      margin: 15px 0;
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-
-    .save-success-status {
-      margin-bottom: 12px;
-      color: #1b5e20;
-      font-size: 13px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-    }
-
-    .save-success .icon {
-      font-size: 16px;
-    }
-
-    .save-success .file-path {
-      font-size: 11px;
-      color: #64748b;
-      margin-top: 6px;
-      word-break: break-all;
-      padding: 4px 8px;
-      background: #f1f5f9;
-      border-radius: 4px;
-    }
-
-    /* 在配置页面隐藏编辑按钮 */
-    #configSection:not([style*="display: none"]) ~ #configStatusSection #editConfigBtn {
-      display: none !important;
+      --bg:            #ffffff;
+      --bg-secondary:  #f6f8fa;
+      --bg-tertiary:   #eef0f2;
+      --text-primary:  #1d1d1f;
+      --text-secondary:#57606a;
+      --text-tertiary: #8b949e;
+      --border:        #d0d7de;
+      --accent:        #7c3aed;
+      --accent-hover:  #6d28d9;
+      --accent-light:  #ede9fe;
+      --success:       #2da44e;
+      --danger:        #cf222e;
+      --radius:        6px;
     }
 
     @media (prefers-color-scheme: dark) {
-      :root { --accent-light: #312e81; --accent-bg: #1e1b4b; }
-      body { background: #0f172a; color: #e2e8f0; }
-      .card, .help-section { background: #1e293b; border-color: #334155; }
-      .card-title { color: #94a3b8; }
-      label, small { color: #94a3b8 !important; }
-      h3 { color: #a78bfa; }
-      input, textarea { background: #1e293b; color: #e2e8f0; border-color: #475569; }
-      input:focus, textarea:focus { border-color: var(--accent) !important; }
-      .btn-secondary { background: #334155; }
-      .btn-secondary:hover { background: #475569; }
-      .btn-secondary:disabled { background: #1e293b; color: #64748b; }
-      .btn-tertiary { background: transparent; border-color: #475569; }
-      .btn-tertiary:hover { background: #1e1b4b; }
-      .status.success { background: #064e3b; color: #a7f3d0; border-color: #047857; }
-      .status.error { background: #7f1d1d; color: #fecaca; border-color: #b91c1c; }
-      .save-success { background: #064e3b; border-color: #047857; }
-      .save-success-status { color: #a7f3d0; }
-      .save-success .file-path { background: #1e293b; color: #94a3b8; }
-      .config-info button { background: #334155; color: #e2e8f0; border-color: #475569; }
-      .config-info button:hover { background: #475569; }
-      .dialog-option-box, .selected-tags-box { background: #1e293b !important; }
+      :root {
+        --bg:           #0d1117;
+        --bg-secondary: #161b22;
+        --bg-tertiary:  #21262d;
+        --text-primary: #e6edf3;
+        --text-secondary:#8b949e;
+        --text-tertiary: #6e7681;
+        --border:       #30363d;
+        --accent:       #a371f7;
+        --accent-hover: #b589f7;
+        --accent-light: #1c1130;
+        --success:      #3fb950;
+        --danger:       #f85149;
+      }
     }
 
-    /* PicGo toggle switch */
-    .toggle-switch {
-      position: relative;
-      display: inline-block;
-      width: 40px;
-      height: 22px;
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      width: 290px;
+      background: var(--bg);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 12px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
     }
-    .toggle-switch input {
-      opacity: 0;
-      width: 0;
-      height: 0;
+
+    .page { padding: 8px 10px 8px; display: flex; flex-direction: column; gap: 6px; }
+
+    /* Header */
+    .header { display: flex; align-items: center; justify-content: space-between; }
+    .header-title { font-size: 10px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; }
+    .header-actions { display: flex; gap: 4px; }
+
+    /* Batch */
+    .batch-section { display: flex; flex-direction: column; gap: 6px; }
+    .batch-progress-bar { height: 6px; background: var(--bg-tertiary); border-radius: 3px; overflow: hidden; }
+    .batch-progress-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width .3s; }
+    .batch-stats { display: flex; gap: 12px; font-size: 11px; }
+    .batch-stats .success { color: var(--success); }
+    .batch-stats .skipped { color: var(--text-tertiary); }
+    .batch-stats .failed { color: var(--danger); }
+    .batch-btns { display: flex; gap: 6px; }
+    .icon-btn {
+      width: 22px; height: 22px; display: flex; align-items: center; justify-content: center;
+      border: none; border-radius: var(--radius); background: transparent;
+      color: var(--text-secondary); cursor: pointer; font-size: 12px; transition: background .15s;
     }
-    .toggle-slider {
-      position: absolute;
-      cursor: pointer;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background-color: #cfd9de;
-      transition: 0.2s;
-      border-radius: 22px;
+    .icon-btn:hover { background: var(--bg-tertiary); }
+
+    /* Collapsible config */
+    .collapsible { overflow: hidden; transition: max-height .25s ease, opacity .25s ease; display: flex; flex-direction: column; gap: 6px; }
+    .collapsible.collapsed { max-height: 0 !important; opacity: 0; margin: 0; }
+
+    /* Form */
+    .field { display: flex; flex-direction: column; gap: 2px; }
+    .field-label { font-size: 10px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.3px; }
+    .field-hint { font-size: 10px; color: var(--text-tertiary); }
+
+    input[type="text"], input[type="password"], textarea {
+      width: 100%; padding: 4px 8px; font-family: inherit; font-size: 11px; color: var(--text-primary);
+      background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); outline: none;
     }
-    .toggle-slider:before {
-      position: absolute;
-      content: "";
-      height: 16px; width: 16px;
-      left: 3px; bottom: 3px;
-      background-color: white;
-      transition: 0.2s;
-      border-radius: 50%;
+    input:focus, textarea:focus { border-color: var(--accent); }
+
+    textarea { resize: vertical; line-height: 1.4; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      padding: 4px 10px; font-family: inherit; font-size: 11px; font-weight: 500;
+      border: 1px solid var(--border); border-radius: var(--radius);
+      background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; transition: .15s;
     }
-    input:checked + .toggle-slider {
-      background-color: #7c3aed;
+    .btn:hover { background: var(--bg-tertiary); }
+    .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; font-size: 12px; padding: 5px 12px; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-sm { padding: 3px 8px; font-size: 10px; }
+    .btn-block { width: 100%; }
+    .btn-ghost { background: transparent; border-color: transparent; color: var(--accent); }
+    .btn-ghost:hover { background: var(--accent-light); }
+
+    /* Meta row */
+    .meta-row {
+      display: flex; gap: 8px; padding: 4px 8px; background: var(--bg-secondary);
+      border-radius: var(--radius); font-size: 11px; color: var(--text-secondary);
     }
-    input:checked + .toggle-slider:before {
-      transform: translateX(18px);
+
+    /* Tag pills */
+    .tag-row { display: flex; flex-wrap: wrap; gap: 4px; }
+    .tag-pill {
+      display: inline-flex; align-items: center; padding: 2px 8px; font-size: 10px; font-weight: 500;
+      border-radius: 12px; border: 1px solid var(--border); background: var(--bg);
+      color: var(--text-secondary); cursor: pointer; transition: .15s; user-select: none;
     }
+    .tag-pill:hover { border-color: var(--accent); color: var(--accent); }
+    .tag-pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    /* Check row */
+    .check-row {
+      display: flex; align-items: center; gap: 6px; padding: 4px 8px;
+      background: var(--bg-secondary); border-radius: var(--radius); font-size: 11px; cursor: pointer;
+    }
+    .check-row input { width: 13px; height: 13px; accent-color: var(--accent); }
+
+    /* PicGo card */
+    .picgo-card { background: var(--accent-light); border: 1px solid var(--accent); border-radius: var(--radius); padding: 7px; }
+
+    /* Toggle */
+    .toggle { position: relative; display: inline-block; width: 32px; height: 18px; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background: var(--border); border-radius: 18px; transition: .2s; }
+    .toggle-slider:before { position: absolute; content: ""; height: 12px; width: 12px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+    input:checked + .toggle-slider { background: var(--accent); }
+    input:checked + .toggle-slider:before { transform: translateX(14px); }
+
+    /* Status */
+    .status-msg { padding: 4px 8px; border-radius: var(--radius); font-size: 11px; text-align: center; }
+    .status-msg.success { background: #dafbe1; color: #1a7f37; }
+    .status-msg.error { background: #ffebe9; color: var(--danger); }
+    @media (prefers-color-scheme: dark) {
+      .status-msg.success { background: #04260f; color: #3fb950; }
+      .status-msg.error { background: #490202; color: #f85149; }
+    }
+
+    /* Success card */
+    .success-card {
+      background: var(--bg-secondary); border-radius: var(--radius); padding: 10px;
+      text-align: center; border: 1px solid var(--success);
+    }
+    .success-card .file-path { font-size: 10px; color: var(--text-secondary); margin-top: 4px; font-family: monospace; word-break: break-all; }
+
+    /* Re-upload */
+    .reupload-box { background: var(--bg-secondary); border-radius: var(--radius); padding: 6px; text-align: center; }
+
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
-  <div class="container">
-    
-    <!-- 配置区域 - 初始显示 -->
-    <div id="configSection">
-      <div class="input-group">
-        <label for="obsidianApiKey" class="card-title">Obsidian API Key</label>
-        <input type="password" id="obsidianApiKey" placeholder="e.g. sk-xxxxxxxxxxx">
-        <small style="color: #64748b; font-size: 11px; margin-top: 4px; line-height: 1.3;">
-          Required. Found in Obsidian -> Local REST API settings.
-        </small>
+  <div class="page">
+
+    <!-- Header -->
+    <div class="header">
+      <span class="header-title">Tweet to Obsidian</span>
+      <div class="header-actions">
+        <button id="batchModeBtn" class="icon-btn" title="Batch Scrape">⚡</button>
+        <button id="toggleConfigBtn" class="icon-btn" title="Settings">⚙</button>
+      </div>
+    </div>
+
+    <!-- Config (collapsible) -->
+    <div id="configBody" class="collapsible" style="max-height: 800px;">
+
+      <div class="field">
+        <span class="field-label">Obsidian API Key</span>
+        <input type="password" id="obsidianApiKey" placeholder="sk-xxxxxxxxxxx">
+        <span class="field-hint">From Obsidian → Local REST API settings</span>
       </div>
 
-      <div class="input-group">
-        <label for="vaultPath" class="card-title">Save Folder (relative to vault)</label>
-        <input type="text" id="vaultPath" placeholder="e.g. 00 Inbox/Tweets">
-        <small style="color: #64748b; font-size: 11px; margin-top: 4px; line-height: 1.3;">
-          Where to save markdown files inside your vault.
-        </small>
+      <div class="field">
+        <span class="field-label">Save Folder</span>
+        <input type="text" id="vaultPath" placeholder="00 Inbox/Tweets">
+        <span class="field-hint">Relative to vault root</span>
       </div>
-      
-      <!-- PicGo 图床配置 -->
-      <div class="input-group" style="background: #f5f3ff; padding: 10px; border-radius: 8px; border: 1px solid #ddd6fe;">
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-          <label for="picGoEnabled" class="card-title" style="margin-bottom: 0;">PicGo + GitHub 图床</label>
-          <div style="display: flex; align-items: center; gap: 4px;">
-            <label class="toggle-switch">
-              <input type="checkbox" id="picGoEnabled">
-              <span class="toggle-slider"></span>
-            </label>
+
+      <div class="picgo-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <span style="font-size:11px;font-weight:600;">PicGo + GitHub</span>
+          <label class="toggle">
+            <input type="checkbox" id="picGoEnabled">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div id="picGoSettings" class="hidden" style="margin-top:5px;">
+          <input type="text" id="picGoUrl" placeholder="http://127.0.0.1:36677" style="margin-bottom:4px;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button id="testPicGoBtn" class="btn btn-sm">Test</button>
+            <span id="picGoStatus" style="font-size:10px;"></span>
           </div>
         </div>
-        <div id="picGoSettings" style="display: none;">
-          <input type="text" id="picGoUrl" placeholder="http://127.0.0.1:36677" style="margin-bottom: 6px;">
-          <small style="color: #64748b; font-size: 11px; line-height: 1.3;">
-            PicGo Server URL. Uploads images to your configured GitHub repo, then uses jsDelivr CDN URLs in notes.
-          </small>
-          <button id="testPicGoBtn" class="btn-tertiary" style="margin-top: 6px; padding: 4px 10px; font-size: 11px; width: auto;">Test PicGo</button>
-          <span id="picGoStatus" style="font-size: 11px; margin-left: 8px;"></span>
-        </div>
       </div>
 
-      <div class="input-group" id="imagePathGroup">
-        <label for="imagePath" class="card-title">Image Folder (Vault mode only)</label>
-        <input type="text" id="imagePath" placeholder="e.g. assets/tweets">
-        <small style="color: #64748b; font-size: 11px; margin-top: 4px; line-height: 1.3;">
-          Where to save tweet images inside your vault. <strong>Ignored when PicGo is enabled.</strong>
-        </small>
+      <div class="field" id="imagePathGroup">
+        <span class="field-label">Image Folder</span>
+        <input type="text" id="imagePath" placeholder="assets/tweets">
+        <span class="field-hint">Only used when PicGo is off</span>
       </div>
 
-      <!-- Type 输入框 -->
-      <div class="input-group">
-        <label for="typeOptions" class="card-title">Categories (space separated)</label>
-        <input
-            type="text"
-            id="typeOptions"
-            placeholder="Example: 交易 DeFi 新闻 教育"
-        >
-        <small style="color: #64748b; font-size: 11px; margin-top: 4px; line-height: 1.3;">
-            Enter categories separated by spaces. These will appear as tags when saving tweets.
-        </small>
+      <div class="field">
+        <span class="field-label">Categories</span>
+        <input type="text" id="typeOptions" placeholder="交易 DeFi 新闻 教育">
+        <span class="field-hint">Space-separated</span>
       </div>
-      
-      <div style="margin-top: 16px;">
-        <button id="saveConfigBtn" class="btn-primary" style="width: 45%; padding: 8px; font-size: 13px; font-weight: 600;">Save Configuration</button>
-      </div>
-      
-      <div class="help-section" style="margin-top: 20px; padding: 12px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0;">
-        <p style="margin: 0 0 8px 0; font-weight: 600; color: #374151; font-size: 12px;">💡 How it works</p>
-        <div style="font-size: 11px; color: #64748b; line-height: 1.6;">
-          <p style="margin: 4px 0;">1. Requires <strong>Local REST API</strong> plugin installed in Obsidian.</p>
-          <p style="margin: 4px 0;">2. Files are pushed directly to Obsidian in the background.</p>
-          <p style="margin: 4px 0;">3. No annoying Chrome download prompts.</p>
-          <p style="margin: 4px 0;">4. Original high-res images are saved locally to your vault.</p>
-        </div>
-      </div>
-    </div>
-    
-    <!-- 主功能区域 - 初始隐藏 -->
-    <div id="mainSection" style="display: none; padding-right:20px; padding-left: 20px;">
-      <div id="mainContent">
-        <button id="saveTweetBtn" class="btn-primary" style="width: 100%; padding: 12px; font-size: 14px; font-weight: 600; margin-bottom: 12px;">
-          💾 Save Tweet to Obsidian
-        </button>
 
-        <!-- 重新上传失败图片按钮 -->
-        <div id="reuploadSection" style="display: none; margin-bottom: 12px;">
-          <button id="reuploadBtn" class="btn-tertiary" style="width: 100%; padding: 10px; font-size: 13px; font-weight: 500;">
-            🔄 Re-upload failed images (<span id="reuploadCount">0</span>)
-          </button>
-          <small style="display: block; color: #64748b; font-size: 10px; margin-top: 4px; text-align: center;">
-            Re-upload images that previously failed to PicGo
-          </small>
-          <button id="scanVaultBtn" style="display: none; width: 100%; padding: 8px; margin-top: 8px; font-size: 12px; background: transparent; border: 1px dashed #cfd9de; border-radius: 6px; color: #64748b; cursor: pointer;">
-            🔍 Find & fix legacy failed images
-          </button>
-        </div>
-        
-        <!-- 保存成功状态区域 -->
-        <div id="saveSuccess" style="display: none;" class="save-success">
-          <div class="save-success-status">
-            <span class="icon">✅</span>
-            <span class="message">Tweet saved to Obsidian!</span>
-          </div>
-          <div id="savedFilePath" class="file-path"></div>
-        </div>
-        <!-- 状态消息区域 -->
-        <div id="statusMessage" class="status"></div>
+      <button id="saveConfigBtn" class="btn btn-primary btn-block">Save Settings</button>
+
+      <!-- Re-upload (hidden unless needed) -->
+      <div id="reuploadSection" class="reupload-box hidden">
+        <button id="reuploadBtn" class="btn btn-block">Re-upload failed images (<span id="reuploadCount">0</span>)</button>
+        <button id="scanVaultBtn" class="btn btn-ghost btn-block hidden" style="margin-top:3px;">Find & fix legacy failed images</button>
       </div>
     </div>
-    
-    <!-- 配置状态 -->
-    <div id="configStatusSection" class="block align-out" style="display: none;">
-      <div id="configStatusBar">
-        <div class="config-info">
-          <div class="config-status">
-            <span>✅</span>
-            <span>Configuration Saved</span>
-          </div>
-          <button id="editConfigBtn" class="btn-tertiary">Edit</button>
+
+    <!-- Tweet editor (shown when tweet detected) -->
+    <div id="tweetEditor" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+      <div class="field">
+        <span class="field-label">Title</span>
+        <textarea id="tweetTitle" rows="1" style="min-height:28px;"></textarea>
+      </div>
+
+      <div class="meta-row">
+        <span id="metaAuthor"></span>
+        <span id="metaDate"></span>
+      </div>
+
+      <label class="check-row hidden" id="threadRow">
+        <input type="checkbox" id="saveThreadCheckbox" checked>
+        <span>Save entire thread</span>
+      </label>
+
+      <label class="check-row">
+        <input type="checkbox" id="saveCommentsCheckbox">
+        <span>Save comments</span>
+      </label>
+
+      <div class="field">
+        <span class="field-label">Tags</span>
+        <div id="tagPills" class="tag-row"></div>
+      </div>
+
+      <button id="saveTweetBtn" class="btn btn-primary btn-block">Save to Obsidian</button>
+    </div>
+
+    <!-- Batch mode -->
+    <div id="batchSection" class="batch-section hidden">
+      <div class="field">
+        <span class="field-label">Save Folder</span>
+        <input type="text" id="batchFolder" placeholder="Auto-detect from page">
+        <span class="field-hint">Leave empty to auto-detect</span>
+      </div>
+
+      <label class="check-row">
+        <input type="checkbox" id="repairModeCheckbox">
+        <span>修复模式（更新已存在的文件）</span>
+      </label>
+
+      <button id="batchStartBtn" class="btn btn-primary btn-block">Scrape Current Page</button>
+
+      <!-- Progress (shown during batch) -->
+      <div id="batchProgress" class="hidden">
+        <div class="batch-progress-bar"><div id="batchProgressFill" class="batch-progress-fill" style="width:0"></div></div>
+        <div id="batchStatusText" style="font-size:11px;margin-top:4px;"></div>
+        <div id="batchStatsRow" class="batch-stats" style="margin-top:4px;">
+          <span class="success">✓ 0</span>
+          <span class="skipped">— 0</span>
+          <span class="failed">✗ 0</span>
+        </div>
+        <div class="batch-btns" style="margin-top:6px;">
+          <button id="batchPauseBtn" class="btn btn-sm" style="flex:1;">Pause</button>
+          <button id="batchStopBtn" class="btn btn-sm" style="flex:1;color:var(--danger);">Stop</button>
         </div>
       </div>
     </div>
-    
-    <!-- 底部标题 -->
-    <div id="footerTitle" class="block" style="display: flex; align-items: center; justify-content: center; font-size: 12px; color: #64748b; font-weight: 500;">
-      💎 Tweet to Obsidian
+
+    <!-- No tweet message -->
+    <div id="noTweetMsg" class="hidden status-msg error">Navigate to a Twitter/X post to save</div>
+
+    <!-- Status -->
+    <div id="statusMessage" class="status-msg hidden"></div>
+
+    <!-- Success -->
+    <div id="saveSuccess" class="success-card hidden">
+      <div style="font-weight:600;">Saved to Obsidian</div>
+      <div id="savedFilePath" class="file-path"></div>
     </div>
+
   </div>
-  
+
   <script src="constants.js"></script>
   <script src="popup.js"></script>
 </body>

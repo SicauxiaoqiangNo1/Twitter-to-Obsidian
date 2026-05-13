@@ -64,8 +64,8 @@ function buildRelativeMediaPath(notePath, mediaPath, filename) {
 function sanitizeFilename(name) {
   if (!name) return FALLBACK_FILENAME;
   return name
-    .replace(/[\u200B-\u200D\uFEFF\u00A0]/g, '')
-    .replace(/[^\w\u4e00-\u9fff\u3400-\u4dbf\s\-_.]/g, '')
+    .replace(/[​-‍﻿ ]/g, '')
+    .replace(/[^\w一-鿿㐀-䶿\s\-_.]/g, '')
     .replace(/\s+/g, '_')
     .replace(/_+/g, '_')
     .replace(/^[.\-_]+|[.\-_]+$/g, '')
@@ -80,8 +80,10 @@ function extractStatusId(url) {
 }
 
 function generateFilename(tweet) {
+  const statusId = extractStatusId(tweet.url);
   const titlePart = sanitizeFilename(tweet.name || tweet.fullContent?.substring(0, 30) || FALLBACK_FILENAME);
-  return `${titlePart}.md`;
+  // 使用 status ID 保证文件名唯一，避免不同推文因标题相似而覆盖
+  return `${titlePart}_${statusId}.md`;
 }
 
 function generateImageFilename(imageUrl, index) {
@@ -98,22 +100,38 @@ function generateImageFilename(imageUrl, index) {
 
 // ==================== Markdown 生成函数 ====================
 
+/**
+ * 转义 YAML 字符串值中的特殊字符
+ * 只处理会破坏 YAML 结构的字符，不改动内容语义
+ */
+function escapeYamlString(str) {
+  if (!str) return '';
+  return str
+    .replace(/\\/g, '\\\\')   // 反斜杠 → 双反斜杠
+    .replace(/"/g, '\\"')      // 双引号 → 转义引号
+    .replace(/\n/g, ' ')       // 换行 → 空格
+    .replace(/\r/g, '')        // 回车 → 删除
+    .trim();
+}
+
 function buildFrontmatter(tweet, types = []) {
   const lines = ['---'];
 
-  lines.push(`title: "${(tweet.name || 'Tweet').replace(/"/g, '\\"')}"`);
-  lines.push(`author: "${(tweet.sender || 'Unknown').replace(/"/g, '\\"')}"`);
+  lines.push(`title: "${escapeYamlString(tweet.name || 'Tweet')}"`);
+  lines.push(`author: "${escapeYamlString(tweet.sender || 'Unknown')}"`);
 
   if (tweet.metadata?.authorHandle) {
-    lines.push(`author_handle: "${tweet.metadata.authorHandle}"`);
+    lines.push(`author_handle: "${escapeYamlString(tweet.metadata.authorHandle)}"`);
   }
 
-  lines.push(`source_url: "${tweet.url || ''}"`);
+  // URL 单独处理：只清理换行和引号，保留 URL 结构
+  var cleanUrl = (tweet.url || '').replace(/[\n\r"]/g, '').trim();
+  lines.push(`source_url: "${cleanUrl}"`);
   lines.push(`post_date: ${tweet.postDate || new Date().toISOString()}`);
   lines.push(`save_date: ${new Date().toISOString()}`);
 
   const tags = ['tweet', ...types];
-  lines.push(`tags: [${tags.map(t => `"${t}"`).join(', ')}]`);
+  lines.push(`tags: [${tags.map(t => `"${escapeYamlString(t)}"`).join(', ')}]`);
 
   lines.push('---');
   lines.push('');
@@ -151,19 +169,19 @@ function buildTweetMarkdown(tweet, tweetIndex = 0, imageMap = {}) {
   if (tweet.contentBlocks && tweet.contentBlocks.length > 0) {
     tweet.contentBlocks.forEach(block => {
       if (block.type === 'text') {
+        // 标题级别前缀（长文章使用）
+        const headingPrefix = block.headingLevel ? '#'.repeat(block.headingLevel) + ' ' : '';
         if (block.richText && block.richText.length > 0) {
-          markdown += richTextToMarkdown(block.richText);
+          markdown += headingPrefix + richTextToMarkdown(block.richText);
           markdown += '\n\n';
         } else if (block.content) {
-          markdown += block.content + '\n\n';
+          markdown += headingPrefix + block.content + '\n\n';
         }
       } else if (block.type === 'image') {
         const localPath = imageMap[block.url];
         if (localPath) {
-          // 判断是否为 fallback（Twitter 原始 URL）
           const isFallback = localPath === block.url;
           if (isFallback) {
-            // Fallback 图片：使用 Twitter 原始 URL，添加提示标记
             markdown += `![](${localPath})\n`;
             markdown += `*⚠️ 图片上传失败，使用 Twitter 原始链接*\n\n`;
           } else {
@@ -175,7 +193,14 @@ function buildTweetMarkdown(tweet, tweetIndex = 0, imageMap = {}) {
       } else if (block.type === 'video') {
         markdown += `📹 [查看视频](${block.url})\n\n`;
       } else if (block.type === 'quoted_tweet') {
-        markdown += `> 🔁 **引用推文**: [查看原文](${block.url})\n\n`;
+        var quoteAuthor = block.author ? ' @' + block.author : '';
+        markdown += `\n🔁 引用推文${quoteAuthor}`;
+        if (block.text) {
+          // 有内容预览：显示摘要 + 链接
+          var preview = block.text.length > 100 ? block.text.substring(0, 100) + '...' : block.text;
+          markdown += `\n> ${preview}\n`;
+        }
+        markdown += `[查看原文](${block.url})\n\n`;
       }
     });
   } else if (tweet.fullContent) {
